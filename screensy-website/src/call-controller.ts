@@ -100,6 +100,17 @@ export class CallController {
   private devices: DeviceChoice = readDevices();
 
   /**
+   * Count the requests for a device, so that only the latest one counts when they end in another order
+   */
+  private microphoneRequest = 0;
+  private cameraRequest = 0;
+
+  /**
+   * The chosen camera when the current one was asked for: the choice may change before the room accepts it
+   */
+  private requestedCamera = "";
+
+  /**
    * Until when each participant counts as speaking, in performance.now() time
    */
   private readonly speakingUntil = new Map<string, number>();
@@ -198,6 +209,10 @@ export class CallController {
       this.pendingCamera = null;
       this.ownCameraStream = new MediaStream([track]);
       void call.setCamera(track);
+
+      if (this.requestedCamera !== this.devices.camera) {
+        void this.replaceCamera();
+      }
     }
 
     call.sync(state.participants, selfId);
@@ -325,6 +340,7 @@ export class CallController {
     }
 
     const microphone = requestMedia(microphoneConstraints(this.devices));
+    const requestedMicrophone = this.devices.microphone;
     this.joining = true;
     this.context.render();
 
@@ -342,6 +358,10 @@ export class CallController {
         this.sendJoin(call);
         this.context.render();
         void this.refreshDevices();
+
+        if (requestedMicrophone !== this.devices.microphone) {
+          void this.replaceMicrophone();
+        }
       },
       () => {
         this.joining = false;
@@ -404,6 +424,7 @@ export class CallController {
     }
 
     const camera = requestMedia(cameraConstraints(this.devices));
+    this.requestedCamera = this.devices.camera;
     this.requestingCamera = true;
     this.context.render();
 
@@ -451,6 +472,7 @@ export class CallController {
    * Stops the camera, so that its light goes off, and sends no video
    */
   private stopCamera(): void {
+    this.cameraRequest++;
     this.pendingCamera?.stop();
     this.pendingCamera = null;
     this.ownCameraStream = null;
@@ -481,6 +503,7 @@ export class CallController {
    */
   private async replaceMicrophone(): Promise<void> {
     const call = this.call;
+    const request = ++this.microphoneRequest;
 
     if (call == null) {
       return;
@@ -491,13 +514,17 @@ export class CallController {
     try {
       stream = await navigator.mediaDevices.getUserMedia(microphoneConstraints(this.devices));
     } catch {
-      showNotice("microphone-denied");
+      if (request === this.microphoneRequest) {
+        showNotice("microphone-denied");
+      }
+
       return;
     }
 
     const track = stream.getAudioTracks()[0];
 
-    if (this.call !== call || track == null) {
+    // The person may have left the call, or chosen yet another microphone
+    if (this.call !== call || request !== this.microphoneRequest || track == null) {
       stopTracks(stream);
       return;
     }
@@ -512,25 +539,31 @@ export class CallController {
    */
   private async replaceCamera(): Promise<void> {
     const call = this.call;
-    const previous = call?.cameraTrack;
 
-    if (call == null || previous == null) {
+    if (call?.cameraTrack == null) {
       return;
     }
+
+    const request = ++this.cameraRequest;
 
     let stream: MediaStream;
 
     try {
       stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(this.devices));
     } catch {
-      showNotice("camera-denied");
+      if (request === this.cameraRequest) {
+        showNotice("camera-denied");
+      }
+
       return;
     }
 
     const track = stream.getVideoTracks()[0];
 
-    // The camera may have been turned off meanwhile
-    if (this.call !== call || call.cameraTrack !== previous || track == null) {
+    const previous = call.cameraTrack;
+
+    // The camera may have been turned off meanwhile, or the person may have chosen yet another one
+    if (this.call !== call || request !== this.cameraRequest || previous == null || track == null) {
       stopTracks(stream);
       return;
     }

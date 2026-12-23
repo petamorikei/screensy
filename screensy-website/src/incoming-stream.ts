@@ -1,5 +1,6 @@
 import type { MessageSignalFromServer } from "screensy-protocol";
 import { PeerLink } from "./peer-link.ts";
+import { withStereo } from "./sdp.ts";
 import type { MessageSender } from "./signaling.ts";
 
 /**
@@ -31,6 +32,7 @@ export class IncomingStream {
 
   private readonly link: PeerLink;
   private readonly sendMessage: MessageSender;
+  private readonly stereo: boolean;
 
   get connection(): RTCPeerConnection {
     return this.link.connection;
@@ -40,17 +42,22 @@ export class IncomingStream {
     return this.currentPath;
   }
 
+  /**
+   * @param stereo Whether to ask for stereo sound: for the sound of a screen, not for a voice
+   */
   constructor(
     streamId: string,
     presenterId: string,
     presenterConnection: string,
     rtcConfig: RTCConfiguration,
     sendMessage: MessageSender,
+    stereo: boolean,
   ) {
     this.streamId = streamId;
     this.presenterId = presenterId;
     this.presenterConnection = presenterConnection;
     this.sendMessage = sendMessage;
+    this.stereo = stereo;
     this.link = new PeerLink(rtcConfig);
 
     this.link.connection.ontrack = (event: RTCTrackEvent) => {
@@ -103,7 +110,15 @@ export class IncomingStream {
       case "offer": {
         await this.link.setRemoteDescription(message.message);
         const answer = await connection.createAnswer();
-        await connection.setLocalDescription(answer);
+
+        try {
+          await connection.setLocalDescription(
+            this.stereo && answer.sdp != null ? { type: answer.type, sdp: withStereo(answer.sdp) } : answer,
+          );
+        } catch {
+          // A browser may refuse a changed description: mono, then
+          await connection.setLocalDescription(answer);
+        }
 
         const localDescription = connection.localDescription;
 

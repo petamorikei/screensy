@@ -151,6 +151,12 @@ export class RoomController {
   private pickingScreen = false;
 
   /**
+   * This client gave its seat up, and no room state without it has come since: the message is on its way, or was lost
+   * while the server was away. A seat without a capture then is not one to resume.
+   */
+  private freeingSeat = false;
+
+  /**
    * When the grace period of each reconnecting presenter ends, by participant ID, in performance.now() time. The
    * server sends the time left, so that the clocks of the server and the client do not need to agree.
    */
@@ -383,6 +389,10 @@ export class RoomController {
     const ownSeat = state.presenters.find((presenter) => presenter.participantId === selfId);
     const self = state.participants.find((participant) => participant.id === selfId);
 
+    if (ownSeat == null) {
+      this.freeingSeat = false;
+    }
+
     // The server's version of the name, which also follows a change made in the start dialog
     if (self != null) {
       store.set(ownNameAtom, self.name);
@@ -417,7 +427,7 @@ export class RoomController {
         this.outgoing.sync(state.participants, selfId);
       }
     } else if (ownSeat != null) {
-      if (ownSeat.status === "live") {
+      if (ownSeat.status === "live" || this.freeingSeat) {
         // The seat has no capture behind it
         this.sendMessage({ type: "stoppresenting" });
       } else if (this.dialogMode !== "resume" && !this.pickingScreen) {
@@ -490,6 +500,7 @@ export class RoomController {
         message.fromConnection,
         this.rtcConfig,
         this.sendMessage,
+        state.presenters.some((presenter) => presenter.streamId === message.streamId),
       );
       stream.onchange = () => this.render();
       this.incoming.set(message.streamId, stream);
@@ -552,7 +563,7 @@ export class RoomController {
         showNotice("access-denied");
 
         if (mode === "resume") {
-          this.sendMessage({ type: "stoppresenting" });
+          this.freeSeat();
         }
 
         this.render();
@@ -562,11 +573,16 @@ export class RoomController {
 
   cancelDialog(): void {
     if (this.dialogMode === "resume") {
-      this.sendMessage({ type: "stoppresenting" });
+      this.freeSeat();
     }
 
     this.closeDialog();
     this.render();
+  }
+
+  private freeSeat(): void {
+    this.freeingSeat = true;
+    this.sendMessage({ type: "stoppresenting" });
   }
 
   private closeDialog(): void {
@@ -586,6 +602,7 @@ export class RoomController {
       (stream: MediaStream) => this.screenAudioSuppressed(stream),
     );
     this.outgoing = outgoing;
+    this.freeingSeat = false;
 
     this.watchCapture(outgoing, mediaStream);
 
@@ -997,7 +1014,7 @@ export class RoomController {
       return;
     }
 
-    this.sendMessage({ type: "stoppresenting" });
+    this.freeSeat();
     this.outgoing.stop();
     this.outgoing = null;
     this.render();
@@ -1156,7 +1173,7 @@ export class RoomController {
 
     if (!needed) {
       this.echoNoticeShown = false;
-    } else if (!this.echoNoticeShown && tiles.some((tile) => !tile.self)) {
+    } else if (!this.echoNoticeShown && tiles.some((tile) => tile.kind === "screen" && !tile.self)) {
       this.echoNoticeShown = true;
       showNotice("echo-muted");
     }

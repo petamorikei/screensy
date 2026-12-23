@@ -20,6 +20,13 @@ The format is based on [Keep a Changelog], and this project adheres to
 -   The chat connects again when only one side lost the connection.
 -   A download fails, and can start again, when the other side stops
     answering for 30 seconds.
+-   Shared sound arrives in stereo instead of mono.
+-   The camera or the microphone chosen last is the one that is sent, also
+    after several quick changes.
+-   Stopping the presentation while the server is away no longer asks to
+    resume it later.
+-   The notice about muted presenters no longer shows for a camera.
+-   The maximum resolution applies at once after a change of the settings.
 
 ## 2.2.1 - 2026-12-23
 
