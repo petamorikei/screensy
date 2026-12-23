@@ -167,17 +167,15 @@ const PresentControls = () => {
             value={blurStrength}
             onChange={(value) => controller.changeBlurStrength(value)}
           />
-          {!compact && (
-            <Text
-              size="sm"
-              w="2ch"
-              ta="right"
-              style={{ fontVariantNumeric: "tabular-nums" }}
-              data-testid="blur-strength-value"
-            >
-              {blurStrength}
-            </Text>
-          )}
+          <Text
+            size="sm"
+            w="2ch"
+            ta="right"
+            style={{ fontVariantNumeric: "tabular-nums" }}
+            data-testid="blur-strength-value"
+          >
+            {blurStrength}
+          </Text>
         </Group>
       )}
       <Badge
