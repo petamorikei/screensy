@@ -222,11 +222,13 @@ const INIT_SCRIPT = `
 
   // Headless Chrome cannot accept the screen picker. __nextCapture sets the size, a fixed color and audio of the next
   // capture, its frame rate and the surface it reports; by default it is 640x360 at 20 fps, with changing colors and
-  // no audio.
+  // no audio. __captureGate, a promise, keeps the picker open until it resolves.
+  window.__captureGate = null;
   window.__captures = [];
   window.__nextCapture = null;
   navigator.mediaDevices.getDisplayMedia = async (displayOptions) => {
     window.__displayOptions = displayOptions;
+    if (window.__captureGate) await window.__captureGate;
     if (window.__denyCapture) throw new DOMException("denied", "NotAllowedError");
     const options = window.__nextCapture ?? {};
     window.__nextCapture = null;
@@ -687,6 +689,34 @@ const main = async () => {
     await a.submitDialog("Alice");
     await a.waitFor("A presenting again", (s) => s.videoLocal);
     await b.waitFor("B viewing again", (s) => s.videoPlaying);
+  });
+
+  await step("a room state that comes while the presenter picks the screen does not ask to resume again", async () => {
+    await a.reload();
+    await a.waitFor("resume dialog", (s) => s.dialogOpen && s.dialogMode === "resume");
+    await a.eval(`(() => {
+      window.__captureGate = new Promise((resolve) => (window.__openCaptureGate = resolve));
+    })()`);
+    await a.submitDialog("Alice");
+    await a.waitFor("dialog closed", (s) => !s.dialogOpen);
+    const nameOfB = await b.eval(`window.__roomState.participants.find((p) => p.name !== "Alice").name`);
+    const rename = async (name) => {
+      await b.eval(`window.__sockets.at(-1).send(JSON.stringify({ type: "setname", name: ${JSON.stringify(name)} }))`);
+      await a.waitForEval(
+        "the new name of B",
+        `window.__roomState.participants.some((p) => p.name === ${JSON.stringify(name)})`,
+      );
+    };
+    await rename("Someone else");
+    await sleep(500);
+    const s = await a.state();
+    assert.equal(s.dialogOpen, false);
+    assert.ok(!s.toolbar.includes("present"), "no second way to start while the picker is open");
+    await a.eval("window.__openCaptureGate(); window.__captureGate = null");
+    await a.waitFor("A presenting again", (s) => s.videoLocal && !s.dialogOpen);
+    await b.waitFor("B viewing again", (s) => s.videoPlaying);
+    await rename(nameOfB);
+    assert.equal((await a.state()).dialogOpen, false);
   });
 
   await step("WebSocket drop resumes without a click and keeps the capture", async () => {
