@@ -156,6 +156,11 @@ const INIT_SCRIPT = `
     }
   };
 
+  // Whether the browser brought this page back from the back/forward cache, also after a reload
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) sessionStorage.setItem("e2e.persisted", "true");
+  });
+
   // Every connection, and every track passed to replaceTrack. __replaceHook(sender, track) can delay or fail it.
   window.__pcs = [];
   window.__replaced = [];
@@ -717,6 +722,17 @@ const main = async () => {
     await b.waitFor("B viewing again", (s) => s.videoPlaying);
     await rename(nameOfB);
     assert.equal((await a.state()).dialogOpen, false);
+  });
+
+  await step("a page that the browser brings back from its cache joins the room again", async () => {
+    const cached = await newPage(cdp, "Cached");
+    await cached.goto(`${ORIGIN}/#cached-page`);
+    await cached.waitFor("waiting for a presentation", (s) => s.status === "status-waiting");
+    await cached.goto(`${ORIGIN}/screensy.css`);
+    await cached.eval("history.back()");
+    await cached.waitForEval("the page from the cache", `sessionStorage.getItem("e2e.persisted") === "true"`);
+    await cached.waitFor("in the room again", (s) => s.status === "status-waiting" && s.toolbar.includes("present"));
+    await cdp.send("Target.closeTarget", { targetId: cached.targetId });
   });
 
   await step("WebSocket drop resumes without a click and keeps the capture", async () => {
