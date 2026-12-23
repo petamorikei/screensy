@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "screensy-protocol": "workspace:*",
-    "ws": "^8.22.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

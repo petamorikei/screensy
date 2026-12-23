@@ -145,6 +145,12 @@ export class RoomController {
   private dialogMode: "start" | "resume" | null = null;
 
   /**
+   * From the confirmation of the dialog until the person has chosen a screen or cancelled. The dialog is closed and
+   * there is no capture yet, so a seat without a capture does not mean that this client reloaded.
+   */
+  private pickingScreen = false;
+
+  /**
    * When the grace period of each reconnecting presenter ends, by participant ID, in performance.now() time. The
    * server sends the time left, so that the clocks of the server and the client do not need to agree.
    */
@@ -414,7 +420,7 @@ export class RoomController {
       if (ownSeat.status === "live") {
         // The seat has no capture behind it
         this.sendMessage({ type: "stoppresenting" });
-      } else if (this.dialogMode !== "resume") {
+      } else if (this.dialogMode !== "resume" && !this.pickingScreen) {
         // This client reloaded while presenting
         this.dialogMode = "resume";
         store.set(dialogAtom, { mode: "resume", full: null, name: this.storedName() });
@@ -493,7 +499,7 @@ export class RoomController {
   }
 
   openStartDialog(): void {
-    if (this.outgoing != null || !this.canPresent) {
+    if (this.outgoing != null || this.pickingScreen || !this.canPresent) {
       return;
     }
 
@@ -532,12 +538,17 @@ export class RoomController {
       capture = Promise.reject(error);
     }
 
+    this.pickingScreen = true;
     writeStorage(getLocalStorage, NAME_STORAGE_KEY, name);
     this.render();
 
     capture.then(
-      (mediaStream: MediaStream) => this.beginPresenting(mediaStream, name, mode === "resume", replace),
+      (mediaStream: MediaStream) => {
+        this.pickingScreen = false;
+        this.beginPresenting(mediaStream, name, mode === "resume", replace);
+      },
       () => {
+        this.pickingScreen = false;
         showNotice("access-denied");
 
         if (mode === "resume") {
@@ -1084,7 +1095,7 @@ export class RoomController {
 
     store.set(toolbarAtom, {
       visible: ready || this.outgoing != null,
-      canPresent: ready && this.canPresent && this.outgoing == null && this.dialogMode == null,
+      canPresent: ready && this.canPresent && this.outgoing == null && this.dialogMode == null && !this.pickingScreen,
       presenting: this.outgoing != null,
       hidden: this.outgoing?.hidden ?? false,
       blurred: this.outgoing?.blurred ?? false,
