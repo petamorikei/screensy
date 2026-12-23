@@ -2545,11 +2545,8 @@ const main = async () => {
     relay.cut = false;
     await n2.waitFor("N2 viewing again", (s) => s.videoPlaying && s.status == null, 60000);
     // The time of the video goes on without frames, so count them
-    const frames = () =>
-      n2.eval(`document.querySelector('[data-testid="tile"] video').getVideoPlaybackQuality().totalVideoFrames`);
-    const before = await frames();
-    await sleep(1000);
-    assert.ok((await frames()) > before + 5, "new frames arrive");
+    const frames = `document.querySelector('[data-testid="tile"] video').getVideoPlaybackQuality().totalVideoFrames`;
+    await n2.waitForEval("new frames", `${frames} > ${(await n2.eval(frames)) + 20}`);
     assert.equal(await n2.eval("window.__sockets.length"), sockets, "the WebSocket stayed");
     for (const page of [n1, n2]) {
       await cdp.send("Target.closeTarget", { targetId: page.targetId });
