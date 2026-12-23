@@ -181,3 +181,23 @@ export const generateRoomName = (): string => {
   // @see https://flaviocopes.com/how-to-uppercase-first-letter-javascript/
   return words.map((word: string) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
 };
+
+/**
+ * The name of the room in the hash of the address, as a person reads it: the browser percent-encodes everything outside
+ * of ASCII, which would make a name nine times as long for the server's limit
+ */
+export const roomNameFrom = (hash: string): string => {
+  const name = hash.replace(/^#/, "");
+
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    // A "%" that encodes nothing
+    return name;
+  }
+};
+
+/**
+ * The ID of a room by its name: upper and lower case, and the different encodings of an accent, make no difference
+ */
+export const roomIdOf = (roomName: string): string => roomName.normalize("NFC").toLowerCase();

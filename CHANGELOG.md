@@ -27,6 +27,11 @@ The format is based on [Keep a Changelog], and this project adheres to
     resume it later.
 -   The notice about muted presenters no longer shows for a camera.
 -   The maximum resolution applies at once after a change of the settings.
+-   Room names in Japanese and other scripts show correctly in the title of
+    the tab, and may be as long as others. A name that is too long shows an
+    error instead of "Connecting…" forever.
+-   The toolbar fits into narrow windows.
+-   The page has an icon.
 
 ## 2.2.1 - 2026-12-23
 

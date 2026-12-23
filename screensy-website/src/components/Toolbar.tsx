@@ -1,4 +1,5 @@
 import { ActionIcon, Badge, Button, Group, Indicator, Slider, Text, Tooltip } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import {
   IconArrowsExchange,
   IconBlur,
@@ -13,6 +14,7 @@ import {
   IconPhoneOff,
   IconPlayerStop,
   IconScreenShare,
+  IconUsers,
   IconVideo,
   IconVideoOff,
 } from "@tabler/icons-react";
@@ -22,8 +24,14 @@ import { BLUR_MAX_STRENGTH, BLUR_MIN_STRENGTH } from "../blur.ts";
 import { t } from "../i18n/index.ts";
 import { blurStrengthAtom, callAtom, toolbarAtom } from "../state/atoms.ts";
 import { useController } from "./controller.ts";
+import classes from "./Toolbar.module.css";
 
 const ICON_SIZE = 20;
+
+/**
+ * In a window too narrow for every control with its text, the controls of presenting show without it
+ */
+const COMPACT_QUERY = "(max-width: 55em)";
 
 /**
  * An icon button whose name shows as a tooltip and is its accessible name
@@ -71,6 +79,8 @@ const PresentControls = () => {
   const controller = useController();
   const toolbar = useAtomValue(toolbarAtom);
   const blurStrength = useAtomValue(blurStrengthAtom);
+  const compact = useMediaQuery(COMPACT_QUERY, false, { getInitialValueInEffect: false });
+  const viewers = t("toolbar.viewers", { count: toolbar.viewers });
 
   if (!toolbar.presenting) {
     return toolbar.canPresent ? (
@@ -86,15 +96,30 @@ const PresentControls = () => {
 
   return (
     <>
-      <Button
-        data-testid="stop"
-        color="red"
-        variant="light"
-        leftSection={<IconPlayerStop size={ICON_SIZE} />}
-        onClick={() => controller.stopPresenting()}
-      >
-        {t("toolbar.stop")}
-      </Button>
+      {compact ? (
+        <Tooltip label={t("toolbar.stop")}>
+          <ActionIcon
+            data-testid="stop"
+            aria-label={t("toolbar.stop")}
+            color="red"
+            variant="light"
+            size="lg"
+            onClick={() => controller.stopPresenting()}
+          >
+            <IconPlayerStop size={ICON_SIZE} />
+          </ActionIcon>
+        </Tooltip>
+      ) : (
+        <Button
+          data-testid="stop"
+          color="red"
+          variant="light"
+          leftSection={<IconPlayerStop size={ICON_SIZE} />}
+          onClick={() => controller.stopPresenting()}
+        >
+          {t("toolbar.stop")}
+        </Button>
+      )}
       {/* getDisplayMedia runs in the click handler, while the click still counts as a user activation */}
       <ToolButton
         testId="switch"
@@ -134,7 +159,7 @@ const PresentControls = () => {
           <Slider
             data-testid="blur-strength"
             thumbLabel={t("toolbar.blurStrength")}
-            w={120}
+            w={compact ? 72 : 120}
             min={BLUR_MIN_STRENGTH}
             max={BLUR_MAX_STRENGTH}
             step={1}
@@ -142,19 +167,27 @@ const PresentControls = () => {
             value={blurStrength}
             onChange={(value) => controller.changeBlurStrength(value)}
           />
-          <Text
-            size="sm"
-            w="2ch"
-            ta="right"
-            style={{ fontVariantNumeric: "tabular-nums" }}
-            data-testid="blur-strength-value"
-          >
-            {blurStrength}
-          </Text>
+          {!compact && (
+            <Text
+              size="sm"
+              w="2ch"
+              ta="right"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+              data-testid="blur-strength-value"
+            >
+              {blurStrength}
+            </Text>
+          )}
         </Group>
       )}
-      <Badge data-testid="viewers" variant="light" size="lg">
-        {t("toolbar.viewers", { count: toolbar.viewers })}
+      <Badge
+        data-testid="viewers"
+        variant="light"
+        size="lg"
+        title={viewers}
+        leftSection={compact ? <IconUsers size={14} aria-label={viewers} /> : null}
+      >
+        {compact ? toolbar.viewers : viewers}
       </Badge>
     </>
   );
@@ -234,10 +267,10 @@ export const Toolbar = (props: {
 
   return (
     <Group data-testid="toolbar" h="100%" px="sm" justify="space-between" wrap="nowrap" gap="xs">
-      <Group gap="xs" wrap="nowrap">
+      <Group className={classes.presenting} gap="xs" wrap="nowrap">
         <PresentControls />
       </Group>
-      <Group gap="xs" wrap="nowrap">
+      <Group className={classes.others} gap="xs" wrap="nowrap">
         <CallControls />
         <Indicator
           data-testid="chat-unread"

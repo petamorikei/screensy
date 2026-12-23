@@ -1,0 +1,12 @@
+/* The controls of presenting give way first: in a window that is too narrow for all of them, they scroll, so that the
+   call, the chat and the menu stay in reach */
+.presenting {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.presenting > *,
+.others {
+  flex-shrink: 0;
+}

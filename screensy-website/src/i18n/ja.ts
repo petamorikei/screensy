@@ -4,9 +4,6 @@ import type { Messages } from "./en.ts";
  * The Japanese texts, with the same keys as the English ones
  */
 export const ja: Messages = {
-  "page.description": "シンプルなP2Pの画面共有",
-
-  "unsupported.screensharing.title": "画面共有がサポートされていないか、有効になっていません",
   "unsupported.screensharing.text":
     "利用しているブラウザが対応していない為、Screensyで画面を共有することが出来ません。画面共有が対応していることをご確認下さい。",
   "unsupported.websocket.title": "WebSocketがサポートされていないか、有効になっていません",
@@ -18,6 +15,9 @@ export const ja: Messages = {
   "unsupported.mediastream.title": "MediaStreamがサポートされていないか、有効になっていません",
   "unsupported.mediastream.text":
     "ScreensyはMediaStreamが必要ですが、お使いのブラウザではMediaStreamがサポートされていません。MediaStreamが対応していることをご確認下さい。",
+
+  "unsupported.roomName.title": "ルーム名が長すぎます",
+  "unsupported.roomName.text": "アドレスの「#」より後ろを{max}文字以内にしてください。",
 
   "toolbar.present": "配信する",
   "toolbar.stop": "配信を停止",
