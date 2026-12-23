@@ -3,7 +3,7 @@
 //
 // Run it with `pnpm test:e2e`. It needs Go and Chrome, and the ports 4000, 8080, 8090, 8787 and 9333.
 // - CHROME: the Chrome binary (default: the macOS install location)
-// - SKIP_CLOUDFLARE: skip the last checks, which run screensy-cloudflare in `wrangler dev`
+// - SKIP_CLOUDFLARE: skip the last checks, which run screensy-cloudflare in `cf dev`
 // - SHOTS: a directory to save screenshots of the UI into
 // - DEBUG: print the output of the servers
 //
@@ -40,7 +40,7 @@ const run = (cmd, args, opts) => {
 };
 const cleanup = () => {
   for (const c of children) {
-    // A detached child leads a process group: wrangler runs workerd as its own child
+    // A detached child leads a process group: cf dev runs Wrangler and workerd as its own children
     try {
       if (c.detached) process.kill(-c.pid, "SIGKILL");
       else c.kill("SIGKILL");
@@ -2789,19 +2789,19 @@ const main = async () => {
     }
   });
 
-  // --- Cloudflare: the Worker, Static Assets and the Durable Object in wrangler dev ---
+  // --- Cloudflare: the Worker, Static Assets and the Durable Object in cf dev ---
 
   if (process.env.SKIP_CLOUDFLARE) {
     console.log("skip the Cloudflare checks (SKIP_CLOUDFLARE)");
   } else {
     const CF_ORIGIN = `http://localhost:${WRANGLER_PORT}`;
 
-    await step("wrangler dev serves screensy-cloudflare", async () => {
+    await step("cf dev serves screensy-cloudflare", async () => {
       // test:e2e has built the website; build.mjs copies it into public/
       execFileSync("node", ["build.mjs"], { cwd: join(REPO, "screensy-cloudflare"), stdio: "inherit" });
-      run("pnpm", ["exec", "wrangler", "dev", `--port=${WRANGLER_PORT}`, "--show-interactive-dev-session=false"], {
+      run("pnpm", ["exec", "cf", "dev", "--", `--port=${WRANGLER_PORT}`, "--show-interactive-dev-session=false"], {
         cwd: join(REPO, "screensy-cloudflare"),
-        env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+        env: { ...process.env, CF_SEND_TELEMETRY: "false", WRANGLER_SEND_METRICS: "false" },
         detached: true,
       });
       await waitHttp(`${CF_ORIGIN}/screensy.css`, 60000);

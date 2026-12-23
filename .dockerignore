@@ -7,6 +7,7 @@ screensy-website/screensy.js
 screensy-website/screensy.js.map
 screensy-website/screensy
 screensy-cloudflare/public
+**/.cloudflare
 **/.wrangler
 
 # Local settings for Docker Compose

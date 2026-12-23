@@ -98,11 +98,11 @@ With [mise](https://mise.jdx.dev/) activated in your shell:
 2.  Log in to Cloudflare, and deploy:
 
     ```sh
-    pnpm --filter screensy-cloudflare exec wrangler login
+    pnpm --filter screensy-cloudflare exec cf auth login
     pnpm --filter screensy-cloudflare run cf:deploy
     ```
 
-Screensy is then at the address that Wrangler prints, such as
+Screensy is then at the address that `cf` prints, such as
 `https://screensy.<your-subdomain>.workers.dev`. Anyone with the link can open
 it; see [Setup on Cloudflare Workers](#setup-on-cloudflare-workers) for how to
 restrict it, and for the limits of the free plan.
@@ -241,14 +241,15 @@ public STUN server.
 1.  Clone this repository, and install the toolchain and the dependencies, as in
     steps 2 and 3 of [Server Setup (Without Docker)](#server-setup-without-docker).
 
-2.  Log in to Cloudflare with Wrangler:
+2.  Log in to Cloudflare with its CLI, `cf`:
 
     ```sh
-    pnpm --filter screensy-cloudflare exec wrangler login
+    pnpm --filter screensy-cloudflare exec cf auth login
     ```
 
-3.  _Optional_: add settings to "vars" in
-    "screensy-cloudflare/wrangler.jsonc" (see [STUN servers](#stun-servers)).
+3.  _Optional_: add settings to "env" in
+    "screensy-cloudflare/cloudflare.config.ts" (see
+    [STUN servers](#stun-servers)).
 
 4.  Build and deploy:
 
@@ -256,7 +257,7 @@ public STUN server.
     pnpm --filter screensy-cloudflare run cf:deploy
     ```
 
-    Wrangler prints the address, such as
+    `cf` prints the address, such as
     `https://screensy.<your-subdomain>.workers.dev`.
 
 `pnpm --filter screensy-cloudflare dev` runs the same Worker on your machine, at
@@ -413,8 +414,8 @@ between some mobile networks: those viewers get no video.
 By default, the browsers use Cloudflare's public STUN server,
 `stun:stun.cloudflare.com:3478`, which learns the IP addresses of the
 participants. The rendezvous server tells the browsers which servers to use,
-from these environment variables (in ".env" with Docker Compose, and in "vars"
-of "wrangler.jsonc" on Cloudflare):
+from these environment variables (in ".env" with Docker Compose, and in "env"
+of "cloudflare.config.ts" on Cloudflare, as `bindings.text("...")`):
 
 | Variable                  | Default                         | Meaning                                                                                                                |
 | ------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

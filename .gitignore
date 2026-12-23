@@ -13,6 +13,7 @@ node_modules/
 # Local settings for Docker Compose
 .env
 
-# Cloudflare: the assets that build.mjs copies, and the local state of wrangler dev
+# Cloudflare: the assets that build.mjs copies, and the build output and the local state of cf and Wrangler
 /screensy-cloudflare/public/
+.cloudflare/
 .wrangler/

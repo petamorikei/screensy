@@ -5,6 +5,30 @@ All notable changes to the screensy project will be documented in this file.
 The format is based on [Keep a Changelog], and this project adheres to
 [Semantic Versioning].
 
+## Unreleased
+
+### Changed
+
+-   The Cloudflare deployment uses the new Cloudflare CLI, `cf`, instead of
+    calling Wrangler. Log in once with `pnpm --filter screensy-cloudflare exec
+    cf auth login`, and move your own "vars" from "wrangler.jsonc" to "env" in
+    "cloudflare.config.ts". After the first deploy with this version,
+    Cloudflare does not accept a deploy of an older version of screensy to the
+    same Worker.
+
+### Fixed
+
+-   The dialog to resume presenting no longer opens again while the presenter
+    picks the screen. Closing it stopped the presentation.
+-   A page that the browser brings back with its back button joins the room
+    again, instead of staying at "Reconnecting…".
+
+### Security
+
+-   Updated ws, the WebSocket library of the rendezvous server on Node.js: a
+    single client could exhaust the memory of the server
+    ([GHSA-37g9-w4hg-h9qr]). Cloudflare Workers are not affected.
+
 ## 2.2.0 - 2026-11-10
 
 ### Added
@@ -330,3 +354,4 @@ The format is based on [Keep a Changelog], and this project adheres to
 [semantic versioning]: https://semver.org/spec/v2.0.0.html
 [librejs browser extension]: https://www.gnu.org/software/librejs/
 [vulnerability]: https://www.npmjs.com/advisories/1748
+[ghsa-37g9-w4hg-h9qr]: https://github.com/advisories/GHSA-37g9-w4hg-h9qr
