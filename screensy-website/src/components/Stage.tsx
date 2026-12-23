@@ -21,6 +21,7 @@ import classes from "./Stage.module.css";
 
 const TILE_STATUS: Record<TileStatusId, MessageKey> = {
   joining: "tile.joining",
+  unreachable: "tile.unreachable",
   "presenter-left": "tile.left",
   "presenter-lost": "tile.lost",
   "presenter-resuming": "tile.resuming",

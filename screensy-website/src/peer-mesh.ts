@@ -14,7 +14,7 @@ const CHAT_CHANNEL_ID = 0;
 const FILES_CHANNEL_ID = 1;
 
 /**
- * How long the offering side waits before it rebuilds a connection that failed, and how often it tries. Without a
+ * How long the offering side waits before it rebuilds a connection that failed or closed, and how often it tries. Without a
  * TURN relay, two browsers without a direct path never connect, so it gives up until one of them reconnects.
  */
 const RETRY_DELAY_MS = 5000;
@@ -265,8 +265,9 @@ export class PeerMesh {
     };
 
     channel.onclose = () => {
+      // The other side closed it, for example after a failure that only it saw
       if (current()) {
-        this.closePeer(peerId);
+        this.handleFailure(peerId, connectionId, offerer);
       }
     };
 
@@ -342,7 +343,7 @@ export class PeerMesh {
   }
 
   /**
-   * Closes a failed connection. The offering side builds a new one after a while, up to MAX_ATTEMPTS times.
+   * Closes a failed connection, or one that the other side closed. The offering side builds a new one after a while, up to MAX_ATTEMPTS times.
    */
   private handleFailure(peerId: string, connectionId: string, offerer: boolean): void {
     this.closePeer(peerId);

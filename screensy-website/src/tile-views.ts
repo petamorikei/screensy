@@ -1,6 +1,7 @@
 import type { CallState, MessageRoomState, PresenterState } from "screensy-protocol";
 import { formatCountdown } from "./format.ts";
-import type { TileView } from "./state/views.ts";
+import type { IncomingPath } from "./incoming-stream.ts";
+import type { TileStatusId, TileView } from "./state/views.ts";
 
 /**
  * What the tiles are built from: the client's own state, beside the room state
@@ -12,9 +13,10 @@ export interface TileContext {
    */
   outgoing: { previewStream: MediaStream; hidden: boolean } | null;
   /**
-   * The received stream of a presentation or of a call, or null before its first track
+   * What this client receives of a presentation or of a call, or null before its first signal. The stream is null
+   * before its first track.
    */
-  incomingStream: (streamId: string) => MediaStream | null;
+  incoming: (streamId: string) => { mediaStream: MediaStream | null; path: IncomingPath } | null;
   nameOf: (participantId: string) => string;
   /**
    * When the grace period of a reconnecting presenter ends, in performance.now() time
@@ -53,6 +55,21 @@ export const ownTile = (context: TileContext, state: MessageRoomState | null): T
   call: callStateOf(context, state?.calls ?? [], context.selfId),
 });
 
+/**
+ * What a tile says about the connection that its video comes on. The stream arrives before the connection is open, so
+ * it alone does not mean that there is a video.
+ */
+const pathStatus = (incoming: { path: IncomingPath } | null): TileStatusId | null => {
+  switch (incoming?.path) {
+    case "connected":
+      return null;
+    case "unreachable":
+      return "unreachable";
+    default:
+      return "joining";
+  }
+};
+
 const remoteTile = (context: TileContext, state: MessageRoomState, presenter: PresenterState): TileView => {
   const tile: TileView = {
     key: presenter.participantId,
@@ -82,14 +99,9 @@ const remoteTile = (context: TileContext, state: MessageRoomState, presenter: Pr
   }
 
   // While hidden, the stream stays attached: it is black and silent
-  tile.stream = context.incomingStream(presenter.streamId);
-
-  if (presenter.hidden) {
-    tile.status = "presenter-hidden";
-  } else if (tile.stream == null) {
-    tile.status = "joining";
-  }
-
+  const incoming = context.incoming(presenter.streamId);
+  tile.stream = incoming?.mediaStream ?? null;
+  tile.status = presenter.hidden ? "presenter-hidden" : pathStatus(incoming);
   return tile;
 };
 
@@ -124,7 +136,8 @@ export const tileViews = (context: TileContext, state: MessageRoomState): TileVi
 
 const cameraTile = (context: TileContext, state: MessageRoomState, call: CallState): TileView | null => {
   const self = call.participantId === context.selfId;
-  const stream = self ? context.ownCamera : context.incomingStream(call.streamId);
+  const incoming = self ? null : context.incoming(call.streamId);
+  const stream = self ? context.ownCamera : (incoming?.mediaStream ?? null);
 
   // The own camera shows once the page sends it
   if (self && stream == null) {
@@ -138,7 +151,7 @@ const cameraTile = (context: TileContext, state: MessageRoomState, call: CallSta
     name: self ? "" : context.nameOf(call.participantId),
     self,
     stream,
-    status: stream == null ? "joining" : null,
+    status: self ? null : pathStatus(incoming),
     countdown: null,
     call: callStateOf(context, state.calls, call.participantId),
   };

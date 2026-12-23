@@ -491,7 +491,7 @@ export class RoomController {
         this.rtcConfig,
         this.sendMessage,
       );
-      stream.onstream = () => this.render();
+      stream.onchange = () => this.render();
       this.incoming.set(message.streamId, stream);
     }
 
@@ -1112,7 +1112,7 @@ export class RoomController {
     return {
       selfId: this.selfId,
       outgoing: this.outgoing,
-      incomingStream: (streamId) => this.incoming.get(streamId)?.mediaStream ?? null,
+      incoming: (streamId) => this.incoming.get(streamId) ?? null,
       nameOf: (participantId) => this.nameOf(participantId),
       graceDeadline: (participantId) => this.graceDeadlines.get(participantId),
       ownCamera: this.call.ownCamera,

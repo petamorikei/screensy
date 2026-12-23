@@ -11,10 +11,11 @@
 // keeps its default mDNS host candidates, like a real browser.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import dgram from "node:dgram";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,9 +62,60 @@ const dropSockets = (tag) => {
   proxySockets.delete(tag);
 };
 
+// A UDP relay between the pages that opt in with RELAYED, to break the path between two browsers while their WebSockets
+// stay. Each port of a page gets a port here, which stands for it towards the others: what arrives there goes to the
+// page, from the port that stands for the sender. Chrome hides its addresses behind mDNS names, but not its ports.
+const relay = {
+  cut: false,
+  address: Object.values(networkInterfaces())
+    .flat()
+    .find((address) => address.family === "IPv4" && !address.internal)?.address,
+  sockets: new Map(),
+  async portFor(pagePort) {
+    if (!this.sockets.has(pagePort)) {
+      const socket = dgram.createSocket("udp4");
+      this.sockets.set(pagePort, socket);
+      socket.on("message", (data, from) => {
+        if (!this.cut) this.sockets.get(from.port)?.send(data, pagePort, this.address);
+      });
+      socket.on("error", () => {});
+      socket.bind(0, () => socket.unref());
+    }
+    const socket = this.sockets.get(pagePort);
+    while (true) {
+      try {
+        return socket.address().port;
+      } catch {
+        await sleep(5);
+      }
+    }
+  },
+};
+
+// The init script of a page whose ICE candidates only lead to the relay
+const RELAYED = `(() => {
+  const nativeSend = Object.getPrototypeOf(window.WebSocket.prototype).send;
+  window.WebSocket.prototype.send = async function (data) {
+    const message = JSON.parse(data);
+    if (message.kind === "candidate" && message.message.candidate !== "") {
+      const parts = message.message.candidate.split(" ");
+      if (parts[2].toLowerCase() !== "udp") return;
+      [parts[4], parts[5]] = (await (await fetch("/e2e-relay?port=" + parts[5])).text()).split(":");
+      message.message.candidate = parts.join(" ");
+    } else if (message.kind != null && message.message.sdp != null) {
+      message.message.sdp = message.message.sdp.replace(/a=candidate:.*\\r\\n/g, "");
+    }
+    if (this.readyState === 1) nativeSend.call(this, JSON.stringify(message));
+  };
+})();`;
+
 // Same routing as the Caddyfile: WebSocket upgrades to 4000, everything else to 8080
 const startProxy = () => {
   const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/e2e-relay?port=")) {
+      relay.portFor(Number(req.url.split("=")[1])).then((port) => res.end(`${relay.address}:${port}`));
+      return;
+    }
     const upstream = http.request(
       { host: "localhost", port: 8080, path: req.url, method: req.method, headers: req.headers },
       (r) => {
@@ -189,6 +241,8 @@ const INIT_SCRIPT = `
     },
   });
 
+  // Never sends the requests for files, so that a download gets no answer
+  window.__filesDropGet = false;
   // Drops the next live chat messages that the page sends on its data channels, like messages lost on the way:
   // __chatDropLive is how many sends (one per peer) to drop
   window.__chatDropLive = 0;
@@ -199,6 +253,7 @@ const INIT_SCRIPT = `
         window.__chatDropLive--;
         return;
       }
+      if (window.__filesDropGet && typeof data === "string" && data.startsWith('{"type":"get"')) return;
       return nativeChannelSend.call(this, data);
     },
   });
@@ -2069,6 +2124,23 @@ const main = async () => {
     await c1.shot("chat");
   });
 
+  await step("chat: a connection that closed on one side comes back while the room stays the same", async () => {
+    // The other sides send the offers to the page with the smallest connection ID, so they have to notice
+    const participants = await c1.eval("window.__roomState.participants");
+    const answerer = participants.toSorted((a, b) => (a.connectionId < b.connectionId ? -1 : 1))[0].name;
+    const page = { Ann: c1, Ben: c2, Cy: c3 }[answerer];
+    const others = [c1, c2, c3].filter((other) => other !== page);
+    await page.eval(`(() => {
+      for (const pc of window.__pcs) if (pc.connectionState === "connected") pc.close();
+    })()`);
+    for (const other of others) {
+      await waitChat(other, `${other.label} lost one`, (c) => c.reach === "Reaches 1 of 2 people");
+    }
+    for (const any of [c1, c2, c3]) {
+      await waitChat(any, `${any.label} reaches both again`, (c) => c.reach === "Reaches 2 of 2 people", 20000);
+    }
+  });
+
   await step("chat: a room that was created again does not get the old history", async () => {
     for (const page of [c2, c3]) {
       await cdp.send("Target.closeTarget", { targetId: page.targetId });
@@ -2427,6 +2499,59 @@ const main = async () => {
     await sleep(500);
     assert.equal((await d1.eval(FILES)).length, 2);
     for (const page of [d1, d2]) {
+      await cdp.send("Target.closeTarget", { targetId: page.targetId });
+    }
+  });
+
+  // --- The path between two browsers ---
+
+  let n1;
+  let n2;
+
+  await step("path: a download whose peer does not answer fails, and can start again", async () => {
+    const room = `${ORIGIN}/#PathRoom${Date.now()}`;
+    n1 = await newPage(cdp, "N1", { initExtra: withName("Nan") + RELAYED });
+    n2 = await newPage(cdp, "N2", { initExtra: withName("Ned") + RELAYED });
+    await n1.goto(room);
+    await n2.goto(room);
+    await waitChat(n1, "N1 reaches N2", (c) => c.enabled && c.reach === "Reaches 1 of 1 people");
+    await attach(n1, "lost.txt", 100, "text/plain");
+    await waitFiles(n2, "N2 can download it", (files) => files[0]?.status === "idle");
+    await n2.eval("window.__filesDropGet = true");
+    await clickFile(n2, "idle");
+    await waitFiles(n2, "N2 waits", (files) => files[0]?.status === "receiving");
+    // A minute later
+    await n2.eval(`(() => {
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + 60_000;
+      window.__filesDropGet = false;
+    })()`);
+    await waitFiles(n2, "N2 gave up", (files) => files[0]?.status === "failed");
+    await clickFile(n2, "failed");
+    await waitFiles(n2, "N2 downloaded it", (files) => files[0]?.status === "done");
+  });
+
+  await step("path: a viewer whose path breaks is told so, and gets the screen again on a new path", async () => {
+    await n1.click(tid("present"));
+    await n1.waitFor("dialog", (s) => s.dialogOpen);
+    await n1.submitDialog("Nan");
+    await n2.waitFor("N2 viewing", (s) => s.videoPlaying && s.status == null);
+    const sockets = await n2.eval("window.__sockets.length");
+    relay.cut = true;
+    await n2.waitFor("N2 connecting again", (s) => s.status === "status-joining", 60000);
+    const s = await n2.waitFor("N2 without a path", (s) => s.status === "status-unreachable", 20000);
+    assert.match(s.statusText, /Could not connect to Nan directly/);
+    await n2.shot("path-unreachable");
+    relay.cut = false;
+    await n2.waitFor("N2 viewing again", (s) => s.videoPlaying && s.status == null, 60000);
+    // The time of the video goes on without frames, so count them
+    const frames = () =>
+      n2.eval(`document.querySelector('[data-testid="tile"] video').getVideoPlaybackQuality().totalVideoFrames`);
+    const before = await frames();
+    await sleep(1000);
+    assert.ok((await frames()) > before + 5, "new frames arrive");
+    assert.equal(await n2.eval("window.__sockets.length"), sockets, "the WebSocket stayed");
+    for (const page of [n1, n2]) {
       await cdp.send("Target.closeTarget", { targetId: page.targetId });
     }
   });

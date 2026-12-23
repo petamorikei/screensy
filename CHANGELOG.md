@@ -5,6 +5,22 @@ All notable changes to the screensy project will be documented in this file.
 The format is based on [Keep a Changelog], and this project adheres to
 [Semantic Versioning].
 
+## Unreleased
+
+### Added
+
+-   A viewer without a direct path to the presenter is told so, instead of
+    seeing a black screen.
+
+### Fixed
+
+-   When the path between two browsers breaks, for example because a network
+    changed, the screen and the call look for a new path and come back without
+    a reload.
+-   The chat connects again when only one side lost the connection.
+-   A download fails, and can start again, when the other side stops
+    answering for 30 seconds.
+
 ## 2.2.1 - 2026-12-23
 
 ### Changed

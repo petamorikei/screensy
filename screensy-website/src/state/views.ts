@@ -22,6 +22,7 @@ export type UnsupportedId = "websocket" | "webrtc" | "mediastream" | "websocket-
  */
 export type TileStatusId =
   | "joining"
+  | "unreachable"
   | "presenter-left"
   | "presenter-lost"
   | "presenter-resuming"
