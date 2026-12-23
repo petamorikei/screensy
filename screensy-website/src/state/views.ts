@@ -13,9 +13,10 @@ import type { ConnectionStats, StatsDirection } from "../stats.ts";
 export type StatusId = "connecting" | "server-reconnecting" | "waiting";
 
 /**
- * A browser that lacks something screensy needs, or a server that the page never reached
+ * A browser that lacks something screensy needs, a server that the page never reached, or a room name that the server
+ * does not take
  */
-export type UnsupportedId = "websocket" | "webrtc" | "mediastream" | "websocket-failed";
+export type UnsupportedId = "websocket" | "webrtc" | "mediastream" | "websocket-failed" | "room-name";
 
 /**
  * What a tile shows over its video

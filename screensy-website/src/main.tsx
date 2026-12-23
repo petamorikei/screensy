@@ -2,9 +2,10 @@ import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { MAX_ROOM_ID_LENGTH } from "screensy-protocol";
 import { App } from "./components/App.tsx";
 import { RoomController } from "./room-controller.ts";
-import { generateRoomName } from "./room-name.ts";
+import { generateRoomName, roomIdOf, roomNameFrom } from "./room-name.ts";
 import { store, unsupportedAtom } from "./state/atoms.ts";
 import type { UnsupportedId } from "./state/views.ts";
 
@@ -60,11 +61,13 @@ const main = (): void => {
     location.reload();
   };
 
-  const missing = missingSupport();
-  const controller = missing == null ? new RoomController(window.location.hash.substring(1), isCreator) : null;
+  const roomName = roomNameFrom(window.location.hash);
+  // The server drops a longer one without an answer
+  const problem = missingSupport() ?? (roomIdOf(roomName).length > MAX_ROOM_ID_LENGTH ? "room-name" : null);
+  const controller = problem == null ? new RoomController(roomName, isCreator) : null;
 
-  if (missing != null) {
-    store.set(unsupportedAtom, missing);
+  if (problem != null) {
+    store.set(unsupportedAtom, problem);
   }
 
   const root = document.getElementById("root");

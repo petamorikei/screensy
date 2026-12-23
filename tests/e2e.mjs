@@ -3014,6 +3014,62 @@ const main = async () => {
     }
   });
 
+  // --- Room names and narrow windows ---
+
+  await step("a room name outside of ASCII shows as it is, and only a really long one is refused", async () => {
+    const page = await newPage(cdp, "Name", { acceptLanguage: "ja" });
+    const refused = `$t("unsupported")?.dataset.reason ?? null`;
+    for (const [name, title] of [
+      ["定例会議", "定例会議 | screensy"],
+      // 270 characters once the browser has encoded it
+      ["あ".repeat(30), `${"あ".repeat(30)} | screensy`],
+      ["WeeklyMeeting", "Weekly Meeting | screensy"],
+      ["100%", "100% | screensy"],
+    ]) {
+      await page.goto("about:blank");
+      await page.goto(`${ORIGIN}/#${name}`);
+      await page.waitFor(`in the room ${name}`, (s) => s.status === "status-waiting");
+      assert.equal(await page.eval("document.title"), title);
+    }
+    await page.goto("about:blank");
+    await page.goto(`${ORIGIN}/#${"あ".repeat(257)}`);
+    await page.waitForEval("the page refuses the name", `${refused} === "room-name"`);
+    assert.match(await page.eval(`$t("unsupported").textContent`), /256文字以内/);
+    await cdp.send("Target.closeTarget", { targetId: page.targetId });
+  });
+
+  await step("in a narrow window, every button of the toolbar stays in reach", async () => {
+    for (const acceptLanguage of ["en-US", "ja"]) {
+      const page = await newPage(cdp, "Narrow", { acceptLanguage });
+      await page.goto(`${ORIGIN}/#NarrowRoom${Date.now()}`);
+      await page.waitFor("waiting", (s) => s.status === "status-waiting");
+      await presentAs(page, "Nia", { color: "rgb(0, 0, 255)" });
+      await page.click(tid("call-join"));
+      await waitCall(page, "in the call", (c) => c.leave);
+      await page.click(tid("blur"));
+      await page.waitFor("blurred", (s) => s.toolbar.includes("unblur"));
+      // Chrome's windows are at least 500 px wide
+      for (const width of [500, 640, 800, 880, 881, 1280]) {
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 600,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await sleep(200);
+        const cut = await page.eval(`[...$t("toolbar").querySelectorAll("[data-testid]")].filter((element) => {
+          const box = element.getBoundingClientRect();
+          const group = element.closest('[data-testid="toolbar"] > *').getBoundingClientRect();
+          return box.left < group.left - 1 || box.right > Math.min(group.right + 1, innerWidth) || element.scrollWidth > element.clientWidth + 1;
+        }).map((element) => element.dataset.testid)`);
+        // In the narrowest window, the number of viewers is the one that has to be scrolled to
+        const expected = width === 500 ? ["viewers"] : [];
+        assert.deepEqual(cut, expected, `${acceptLanguage}, ${width} px`);
+      }
+      await cdp.send("Target.closeTarget", { targetId: page.targetId });
+    }
+  });
+
   // --- Cloudflare: the Worker, Static Assets and the Durable Object in cf dev ---
 
   if (process.env.SKIP_CLOUDFLARE) {

@@ -14,6 +14,7 @@ import { OutgoingStream } from "./outgoing-stream.ts";
 import { PeerMesh } from "./peer-mesh.ts";
 import type { QualitySettings } from "./quality.ts";
 import { displayMediaOptions, readQuality, writeQuality } from "./quality.ts";
+import { roomIdOf } from "./room-name.ts";
 import type { MessageSender } from "./signaling.ts";
 import { SignalingConnection } from "./signaling.ts";
 import {
@@ -188,11 +189,11 @@ export class RoomController {
   private collectingStats = false;
 
   /**
-   * @param roomId The ID of the room, as typed in the URL hash
+   * @param roomName The name of the room, as typed in the URL hash
    * @param isCreator Whether this client created the room by opening the page without a hash
    */
-  constructor(roomId: string, isCreator: boolean) {
-    this.roomId = roomId.toLowerCase();
+  constructor(roomName: string, isCreator: boolean) {
+    this.roomId = roomIdOf(roomName);
     this.offerToPresent = isCreator;
     this.canPresent = "getDisplayMedia" in navigator.mediaDevices;
     this.quality = readQuality();
@@ -244,8 +245,7 @@ export class RoomController {
 
     this.signaling.onconnectfailed = () => store.set(unsupportedAtom, "websocket-failed");
 
-    const roomIdWords = roomId.split(/(?=[A-Z])/);
-    document.title = `${roomIdWords.join(" ")} | screensy`;
+    document.title = `${roomName.split(/(?=[A-Z])/).join(" ")} | screensy`;
   }
 
   start(): void {

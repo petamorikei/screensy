@@ -3,9 +3,6 @@
  * filled in by t().
  */
 export const en = {
-  "page.description": "Simple peer-to-peer screen sharing",
-
-  "unsupported.screensharing.title": "Screensharing is not supported or not enabled.",
   "unsupported.screensharing.text":
     "Screensy cannot share your screen, because your browser does not support it, or it is not enabled. Use a browser that supports screensharing and make sure it is enabled.",
   "unsupported.websocket.title": "WebSocket is not supported or not enabled.",
@@ -17,6 +14,9 @@ export const en = {
   "unsupported.mediastream.title": "MediaStream is not supported or not enabled.",
   "unsupported.mediastream.text":
     "Screensy needs MediaStream support, but your browser does not provide it. Use a browser that supports MediaStream and make sure it is enabled.",
+
+  "unsupported.roomName.title": "The name of this room is too long.",
+  "unsupported.roomName.text": "Shorten the part of the address after “#” to at most {max} characters.",
 
   "toolbar.present": "Present",
   "toolbar.stop": "Stop presenting",
