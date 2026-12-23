@@ -264,6 +264,8 @@ const INIT_SCRIPT = `
   // __microphones and __cameras the streams.
   window.__userMediaCalls = 0;
   window.__userMediaConstraints = null;
+  // How long the next calls take, in order: a device can answer later than one that was asked for after it
+  window.__userMediaDelays = [];
   window.__denyMicrophone = false;
   window.__denyCamera = false;
   window.__microphones = [];
@@ -275,7 +277,10 @@ const INIT_SCRIPT = `
     if ((constraints.audio && window.__denyMicrophone) || (constraints.video && window.__denyCamera)) {
       throw new DOMException("denied", "NotAllowedError");
     }
+    const call = window.__userMediaCalls;
+    await new Promise((resolve) => setTimeout(resolve, window.__userMediaDelays.shift() ?? 0));
     const stream = await nativeGetUserMedia(constraints);
+    stream.__call = call;
     (constraints.video ? window.__cameras : window.__microphones).push(stream);
     return stream;
   };
@@ -2907,6 +2912,104 @@ const main = async () => {
     assert.ok(stats.includes("Xia (call) receiving"), JSON.stringify(stats));
     await v2.closeMenu();
     for (const page of [v1, v2, v3]) {
+      await cdp.send("Target.closeTarget", { targetId: page.targetId });
+    }
+  });
+
+  // --- Presenting and the call together ---
+
+  let o1;
+  let o2;
+
+  await step("a shared sound asks for stereo, and a voice does not", async () => {
+    const room = `${ORIGIN}/#StereoRoom${Date.now()}`;
+    o1 = await newPage(cdp, "O1", { initExtra: withName("Oda") });
+    o2 = await newPage(cdp, "O2", { initExtra: withName("Ole") });
+    await o1.goto(room);
+    await o1.eval(`document.cookie = "e2e=o1; path=/"`);
+    await o1.reload();
+    await o2.goto(room);
+    await o2.waitFor("O2 waiting", (s) => s.status === "status-waiting");
+    await o2.click(tid("call-join"));
+    await waitCall(o2, "O2 in the call", (c) => c.leave);
+    await presentAs(o1, "Oda", { audio: true, surface: "monitor" });
+    await o2.waitFor("O2 viewing", (s) => s.videoPlaying && s.status == null);
+    // What each side told the other about the sound that it wants
+    const stereo = (page) =>
+      page.eval(
+        `window.__pcs.filter((pc) => pc.connectionState === "connected" && pc.getTransceivers().length > 0).map((pc) => pc.getTransceivers()[0].direction + " " + /stereo=1/.test((pc.getTransceivers()[0].currentDirection === "sendonly" ? pc.remoteDescription : pc.localDescription).sdp)).toSorted()`,
+      );
+    assert.deepEqual(await stereo(o2), ["recvonly true", "sendonly false"]);
+    assert.deepEqual(await stereo(o1), ["recvonly false", "sendonly true"]);
+  });
+
+  await step("a camera alone does not count as another presenter whose sound is muted", async () => {
+    await o2.click(tid("call-camera"));
+    await o1.waitFor("O1 sees the camera", (s) => s.tiles.length === 2 && s.tiles.every((t) => t.playing));
+    await sleep(300);
+    assert.deepEqual((await o1.state()).notices, []);
+  });
+
+  await step("the camera and the microphone chosen last are sent, in whatever order the devices answer", async () => {
+    await o2.openMenu();
+    for (const [kind, streams, sender] of [
+      ["camera", "__cameras", "video"],
+      ["microphone", "__microphones", "audio"],
+    ]) {
+      const select = `device-${kind}`;
+      const other = await o2.eval(`$t("${select}").options[$t("${select}").options.length - 1].value`);
+      // Two changes in a row, whose devices answer in this order or in the other one
+      for (const delays of [
+        [100, 500],
+        [900, 100],
+      ]) {
+        const calls = await o2.eval("window.__userMediaCalls");
+        const count = await o2.eval(`window.${streams}.length`);
+        await o2.eval(`window.__userMediaDelays = ${JSON.stringify(delays)}`);
+        await o2.type(tid(select), other);
+        await o2.type(tid(select), "");
+        await waitEval(o2, "both answers", `window.${streams}.length`, (n) => n === count + 2);
+        await sleep(500);
+        // The number of the getUserMedia call that a track comes from
+        const sent = `${openSenders(sender)}.map((s) => window.${streams}.find((stream) => stream.getTracks().includes(s.track))?.__call)`;
+        const live = `window.${streams}.filter((stream) => stream.getTracks()[0].readyState === "live").map((stream) => stream.__call)`;
+        assert.deepEqual(await o2.eval(sent), [calls + 2], `the last ${kind} is sent (${delays})`);
+        assert.deepEqual(await o2.eval(live), [calls + 2], `only the last ${kind} runs (${delays})`);
+      }
+    }
+    await o2.closeMenu();
+  });
+
+  await step("the resolution limit waits for the size that the capture reports after its own change", async () => {
+    await o1.eval(`(() => {
+      const track = window.__captures.at(-1).getVideoTracks()[0];
+      const settings = track.getSettings.bind(track);
+      let height = 800;
+      track.getSettings = () => ({ ...settings(), height });
+      track.applyConstraints = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        height = 720;
+      };
+    })()`);
+    await setInput(o1, "quality-resolution", "360");
+    const scale = `${openSenders("video")}[0].getParameters().encodings[0].scaleResolutionDownBy`;
+    await sleep(700);
+    assert.equal(await o1.eval(scale), 2);
+  });
+
+  await step("stopping while the server is away does not ask to resume later", async () => {
+    proxyBlocked.add("o1");
+    dropSockets("o1");
+    await sleep(500);
+    await o1.click(tid("stop"));
+    await o1.waitFor("O1 stopped", (s) => !s.toolbar.includes("stop"));
+    proxyBlocked.delete("o1");
+    await o1.waitFor("O1 back", (s) => s.toolbar.includes("present") || s.dialogOpen, 15000);
+    await o2.waitFor("only the camera is left", (s) => s.tiles.length === 1);
+    const s = await o1.state();
+    assert.equal(s.dialogOpen, false);
+    assert.deepEqual(s.notices, []);
+    for (const page of [o1, o2]) {
       await cdp.send("Target.closeTarget", { targetId: page.targetId });
     }
   });

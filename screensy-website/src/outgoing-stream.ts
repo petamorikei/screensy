@@ -60,6 +60,12 @@ export class OutgoingStream {
 
   private quality: QualitySettings;
 
+  /**
+   * The last changes of the captures' own settings. The size that a capture reports may be another one until they are
+   * done, and the resolution limit is computed from it.
+   */
+  private tuning: Promise<unknown> = Promise.resolve();
+
   constructor(
     mediaStream: MediaStream,
     rtcConfig: () => RTCConfiguration,
@@ -375,9 +381,10 @@ export class OutgoingStream {
     }
 
     video.contentHint = contentHintFor(this.quality.degradation);
-    video.applyConstraints({ frameRate: { ideal: this.quality.frameRate } }).catch((error: unknown) => {
+    const tuned = video.applyConstraints({ frameRate: { ideal: this.quality.frameRate } }).catch((error: unknown) => {
       console.warn("Could not set the frame rate of the capture.", error);
     });
+    this.tuning = Promise.all([this.tuning, tuned]);
   }
 
   /**
@@ -402,7 +409,7 @@ export class OutgoingStream {
   }
 
   private queueQuality(peer: OutgoingPeer<ScreenSenders>): void {
-    peer.senders.applyingQuality = peer.senders.applyingQuality.then(() =>
+    peer.senders.applyingQuality = Promise.all([peer.senders.applyingQuality, this.tuning]).then(() =>
       applyQuality(peer.link.connection, this.quality),
     );
   }
