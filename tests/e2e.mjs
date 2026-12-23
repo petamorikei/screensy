@@ -222,7 +222,7 @@ const INIT_SCRIPT = `
 
   // Headless Chrome cannot accept the screen picker. __nextCapture sets the size, a fixed color and audio of the next
   // capture, its frame rate and the surface it reports; by default it is 640x360 at 20 fps, with changing colors and
-// no audio.
+  // no audio.
   window.__captures = [];
   window.__nextCapture = null;
   navigator.mediaDevices.getDisplayMedia = async (displayOptions) => {
@@ -559,6 +559,8 @@ const main = async () => {
     "--autoplay-policy=no-user-gesture-required",
     "--use-fake-device-for-media-stream",
     "--use-fake-ui-for-media-stream",
+    // Without this, Chrome takes the windows of the pages that others cover for hidden, and stops their animation frames
+    "--disable-backgrounding-occluded-windows",
   ]);
   await waitHttp(`${ORIGIN}/`);
   const version = await (await waitHttp(`http://localhost:${CDP_PORT}/json/version`)).json();
@@ -962,8 +964,8 @@ const main = async () => {
 
   await step("a switch that one connection rejects goes back to the current screen everywhere", async () => {
     await a.eval(`(() => {
-      const open = window.__pcs.filter((pc) => pc.connectionState !== "closed");
-      const victim = open.at(-1);
+      // One that carries the screen: the connections of the mesh have no senders, and may be newer
+      const victim = window.__pcs.filter((pc) => pc.connectionState !== "closed" && pc.getSenders().length > 0).at(-1);
       window.__replaceHook = async (sender, track) => {
         if (sender.__pc === victim && track != null && track !== sender.track) throw new Error("injected failure");
       };
