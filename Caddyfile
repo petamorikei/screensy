@@ -3,6 +3,8 @@ localhost {
 	# 	<username> <hash>
 	# }
 
+	encode zstd gzip
+
 	reverse_proxy website:8080
 
 	@rendezvous {

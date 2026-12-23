@@ -47,6 +47,12 @@ const main = (): void => {
     socket.on("close", (code: number) => handlers.closed(code));
   });
 
+  // In a container, this is process 1, which ignores these signals without a handler: Docker would wait 10 s and then
+  // kill it. The rooms end with the process, so there is nothing to wait for.
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => process.exit(0));
+  }
+
   console.log(`Server started on port ${PORT}`);
 };
 

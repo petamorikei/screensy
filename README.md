@@ -218,6 +218,8 @@ restrict it, and for the limits of the free plan.
 
     ```caddyfile
     example.com {
+        encode zstd gzip
+
         reverse_proxy localhost:8080
 
         @rendezvous {

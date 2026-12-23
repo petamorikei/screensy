@@ -22,6 +22,11 @@ services:
     restart: unless-stopped
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
+      # The certificates and their keys: without it, every "docker compose
+      # down" asks for new ones, which the certificate authorities limit
+      - caddy_data:/data
     ports:
       - "443:443"
       - "80:80"
+volumes:
+  caddy_data:
