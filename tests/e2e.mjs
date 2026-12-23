@@ -3062,8 +3062,8 @@ const main = async () => {
           const group = element.closest('[data-testid="toolbar"] > *').getBoundingClientRect();
           return box.left < group.left - 1 || box.right > Math.min(group.right + 1, innerWidth) || element.scrollWidth > element.clientWidth + 1;
         }).map((element) => element.dataset.testid)`);
-        // In the narrowest window, the number of viewers is the one that has to be scrolled to
-        const expected = width === 500 ? ["viewers"] : [];
+        // In the narrowest window, only what is not a button has to be scrolled to
+        const expected = width === 500 ? ["blur-strength-value", "viewers"] : [];
         assert.deepEqual(cut, expected, `${acceptLanguage}, ${width} px`);
       }
       await cdp.send("Target.closeTarget", { targetId: page.targetId });
