@@ -2,7 +2,7 @@
 // WebSocket clients.
 //
 // Run it with `pnpm test:protocol` for the Node.js server (port 4000), or `pnpm test:protocol:cloudflare` for the
-// Durable Object of screensy-cloudflare in `wrangler dev` (SERVER=cloudflare, port 8787), which runs the same rooms on
+// Durable Object of screensy-cloudflare in `cf dev` (SERVER=cloudflare, port 8787), which runs the same rooms on
 // workerd. DEBUG prints the output of the server.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -51,20 +51,22 @@ const SERVER_ENV = {
 };
 const output = process.env.DEBUG ? "inherit" : "ignore";
 const server = CLOUDFLARE
-  ? // wrangler runs workerd as a child process, so the whole process group is stopped at the end
+  ? // cf dev runs Wrangler and workerd as child processes, so the whole process group is stopped at the end
     spawn(
       "pnpm",
       [
         "exec",
-        "wrangler",
+        "cf",
         "dev",
+        // The rest goes to Wrangler
+        "--",
         `--port=${PORT}`,
         "--show-interactive-dev-session=false",
         ...Object.entries(SERVER_ENV).map(([name, value]) => `--var=${name}:${value}`),
       ],
       {
         cwd: fileURLToPath(new URL("../screensy-cloudflare", import.meta.url)),
-        env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+        env: { ...process.env, CF_SEND_TELEMETRY: "false", WRANGLER_SEND_METRICS: "false" },
         stdio: ["ignore", output, output],
         detached: true,
       },
@@ -878,7 +880,7 @@ for (let attempt = 0; ; attempt++) {
     probe.on("error", () => resolve(false));
   });
   if (ready) break;
-  // wrangler takes a few seconds to start
+  // cf dev takes a few seconds to start
   if (attempt === (CLOUDFLARE ? 600 : 50)) throw new Error("the rendezvous server did not start");
   await sleep(100);
 }

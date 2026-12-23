@@ -15,7 +15,7 @@ z.config({ jitless: true });
 type Env = {
   readonly ASSETS: Fetcher;
   readonly RENDEZVOUS: DurableObjectNamespace<Rendezvous>;
-  // The SCREENSY_* variables of rooms.ts come from "vars" in wrangler.jsonc
+  // The SCREENSY_* variables of rooms.ts come from "env" in cloudflare.config.ts
   readonly [name: `SCREENSY_${string}`]: string | undefined;
 };
 
@@ -87,7 +87,7 @@ export default {
 
     const url = new URL(request.url);
 
-    // Static Assets serve every other path without the Worker (run_worker_first in wrangler.jsonc)
+    // Static Assets serve every other path without the Worker (runWorkerFirst in cloudflare.config.ts)
     if (url.pathname !== "/" && url.pathname !== "/index.html") {
       return env.ASSETS.fetch(request);
     }
