@@ -148,6 +148,8 @@ export const ja: Messages = {
   "tile.fullscreen": "全画面表示",
   "tile.enlarge": "{name}を拡大",
   "tile.joining": "{name}さんの画面に接続しています…",
+  "tile.unreachable":
+    "{name}さんに直接接続できません。どちらかのネットワークが許可していない可能性があります。別のネットワークを試してください。",
   "tile.left": "{name}さんがページを離れました。戻ってくるのを待っています…",
   "tile.lost": "{name}さんの接続が切れました。再接続を待っています…",
   "tile.countdown": "（あと {countdown}）",

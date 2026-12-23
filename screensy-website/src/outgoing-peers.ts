@@ -3,6 +3,13 @@ import { PeerLink } from "./peer-link.ts";
 import type { MessageSender } from "./signaling.ts";
 
 /**
+ * How long to wait before each attempt to find a new path after a connection failed. The first one is immediate, for a
+ * network that changed. Without a TURN relay, two browsers without a direct path never connect, so it gives up until
+ * one of them reconnects.
+ */
+const RESTART_DELAYS_MS = [0, 5000, 15000, 30000, 60000];
+
+/**
  * The connection to one recipient of a stream, and what the stream sends on it
  */
 export interface OutgoingPeer<S> {
@@ -144,8 +151,33 @@ export class OutgoingPeers<S> {
       }
     };
 
+    let restarts = 0;
+
+    connection.onconnectionstatechange = () => {
+      if (connection.connectionState === "connected") {
+        restarts = 0;
+      } else if (connection.connectionState === "failed" && restarts < RESTART_DELAYS_MS.length) {
+        window.setTimeout(() => {
+          // Replaced, closed or back meanwhile. While an offer waits for its answer, another one would mix them up.
+          if (
+            this.peers.get(participantId) === peer &&
+            connection.connectionState === "failed" &&
+            connection.signalingState === "stable"
+          ) {
+            connection.restartIce();
+            void this.sendOffer(link, participantId, connectionId, streamId);
+          }
+        }, RESTART_DELAYS_MS[restarts]);
+        restarts++;
+      }
+    };
+
     void this.sendOffer(link, participantId, connectionId, streamId);
   }
+
+  /**
+   * Sends the first offer, or one with new ICE credentials after restartIce, which keeps the senders and the stream
+   */
 
   private async sendOffer(link: PeerLink, participantId: string, connectionId: string, streamId: string) {
     try {

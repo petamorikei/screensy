@@ -144,6 +144,8 @@ export const en = {
   "tile.fullscreen": "Full screen",
   "tile.enlarge": "Enlarge {name}",
   "tile.joining": "Connecting to {name}'s screen…",
+  "tile.unreachable":
+    "Could not connect to {name} directly. One of your networks may not allow it: another network may help.",
   "tile.left": "{name} left the page. Waiting for them to come back…",
   "tile.lost": "{name}'s connection was lost. Waiting for them to reconnect…",
   "tile.countdown": " ({countdown} left)",

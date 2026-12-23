@@ -30,6 +30,13 @@ const FOLD_BYTES = 16 * 1024 * 1024;
 const PROGRESS_INTERVAL_MS = 200;
 
 /**
+ * A download fails when its peer sends nothing for this long, neither for it nor for another file: the messages of all
+ * files share one channel, so a slow connection may hold one of them up. CHECK is how often to look.
+ */
+const STALL_TIMEOUT_MS = 30_000;
+const STALL_CHECK_INTERVAL_MS = 5000;
+
+/**
  * The file IDs per "have" message, so that one fits the smallest channel limit (16 KiB)
  */
 const HAVE_CHUNK = 200;
@@ -108,6 +115,10 @@ interface Download {
   readonly peerId: string;
   readonly transferId: number;
   readonly file: SharedFileInfo;
+  /**
+   * When its peer last sent anything, or when the download was asked for, in performance.now() time
+   */
+  lastActivity: number;
   started: boolean;
   received: number;
   /**
@@ -221,6 +232,7 @@ export class FileTransfers {
    */
   private readonly sending = new Set<string>();
   private progressTimer: number | null = null;
+  private stallTimer: number | null = null;
 
   /**
    * @param ownAuthors The chat author IDs of this page, the current one and those of its earlier loads
@@ -316,6 +328,7 @@ export class FileTransfers {
       peerId,
       transferId,
       file,
+      lastActivity: performance.now(),
       started: false,
       received: 0,
       parts: [],
@@ -323,6 +336,7 @@ export class FileTransfers {
       pendingBytes: 0,
     });
     this.sendControl(peerId, { type: "get", transferId, fileId: file.id });
+    this.stallTimer ??= window.setInterval(() => this.checkStalled(), STALL_CHECK_INTERVAL_MS);
     this.changed();
   }
 
@@ -371,6 +385,12 @@ export class FileTransfers {
   }
 
   handleMessage(peerId: string, data: string | ArrayBuffer): void {
+    for (const download of this.downloads.values()) {
+      if (download.peerId === peerId) {
+        download.lastActivity = performance.now();
+      }
+    }
+
     if (data instanceof ArrayBuffer) {
       this.receiveData(peerId, data);
       return;
@@ -440,6 +460,7 @@ export class FileTransfers {
    */
   close(): void {
     this.closed = true;
+    this.clearStallTimer();
 
     for (const state of this.finished.values()) {
       if (state.status === "done") {
@@ -621,6 +642,31 @@ export class FileTransfers {
     this.hold(fileId, blob);
     this.changed();
     this.prefetchEnded(fileId);
+  }
+
+  /**
+   * Gives up on the downloads whose peer went silent, so that they can start again, maybe from another peer
+   */
+  private checkStalled(): void {
+    const now = performance.now();
+
+    for (const [fileId, download] of [...this.downloads]) {
+      if (now - download.lastActivity > STALL_TIMEOUT_MS) {
+        this.sendControl(download.peerId, { type: "cancel", transferId: download.transferId });
+        this.fail(fileId);
+      }
+    }
+
+    if (this.downloads.size === 0) {
+      this.clearStallTimer();
+    }
+  }
+
+  private clearStallTimer(): void {
+    if (this.stallTimer != null) {
+      window.clearInterval(this.stallTimer);
+      this.stallTimer = null;
+    }
   }
 
   private fail(fileId: string): void {
