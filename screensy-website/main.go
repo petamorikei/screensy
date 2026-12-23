@@ -91,6 +91,9 @@ func getServer(fileServer http.Handler) func(writer http.ResponseWriter, request
 		writer.Header().Set("Cache-Control", "no-cache")
 
 		if request.URL.Path == "/" || request.URL.Path == "/index.html" {
+			// A cache on the way must not give one language to everyone
+			writer.Header().Set("Vary", "Accept-Language")
+
 			acceptLanguageHeader := request.Header.Get("Accept-Language")
 			tags, _, _ := language.ParseAcceptLanguage(acceptLanguageHeader)
 			_, idx, _ := state.matcher.Match(tags...)

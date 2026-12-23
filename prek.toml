@@ -10,6 +10,6 @@ hooks = [
 [[repos]]
 repo = "local"
 hooks = [
-  { id = "biome-check", name = "biome check", entry = "pnpm exec biome check --write --no-errors-on-unmatched", language = "system", types_or = ["javascript", "ts", "json", "css", "html", "markdown", "yaml"] },
+  { id = "biome-check", name = "biome check", entry = "pnpm exec biome check --write --no-errors-on-unmatched", language = "system", types_or = ["javascript", "ts", "tsx", "json", "jsonc", "css", "html", "markdown", "yaml"] },
   { id = "gofmt", name = "gofmt", entry = "mise exec -- gofmt -l -w", language = "system", types = ["go"] },
 ]

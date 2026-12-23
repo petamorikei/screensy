@@ -35,18 +35,21 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o screensy-website .
 
 FROM alpine:3.24
 
-# The webserver serves files from its working directory
+# The webserver serves files from its working directory, so the binary is outside of it
+COPY --from=go_builder /go/src/app/screensy-website /usr/local/bin/
+
 WORKDIR /app
 
-# The source map carries the sources of the bundle
+# The source maps carry the sources of the bundle
 COPY --from=typescript_builder /app/screensy-website/screensy.js ./
 COPY --from=typescript_builder /app/screensy-website/screensy.js.map ./
 COPY --from=typescript_builder /app/screensy-website/screensy.css ./
-
-COPY --from=go_builder /go/src/app/screensy-website ./
+COPY --from=typescript_builder /app/screensy-website/screensy.css.map ./
 
 COPY screensy-website/translations/ ./translations
 
+USER nobody
+
 EXPOSE 8080
 
-CMD ["./screensy-website"]
+CMD ["screensy-website"]

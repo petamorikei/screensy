@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog], and this project adheres to
 -   A viewer without a direct path to the presenter is told so, instead of
     seeing a black screen.
 
+### Changed
+
+-   Caddy compresses what it serves.
+-   The website container does not run as root.
+-   The website is built with Go 1.27.5, which fixes two vulnerabilities of its
+    standard library.
+
 ### Fixed
 
 -   When the path between two browsers breaks, for example because a network
@@ -32,6 +39,11 @@ The format is based on [Keep a Changelog], and this project adheres to
     error instead of "Connecting…" forever.
 -   The toolbar fits into narrow windows.
 -   The page has an icon.
+-   With Docker, Caddy keeps its certificates after `docker compose down`, the
+    rendezvous server stops at once instead of after 10 seconds, and the
+    website no longer serves its own binary.
+-   The Go server sends `Vary: Accept-Language`, like the Worker, so that a
+    cache does not mix the languages up.
 
 ## 2.2.1 - 2026-12-23
 
